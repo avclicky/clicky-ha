@@ -1,0 +1,36 @@
+name: Tests
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pytest:
+    name: pytest (Home Assistant 2026.11)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Python
+        run: uv python install 3.14
+      - name: Run tests
+        run: uv run --group test pytest
+
+  pytest-minimum-version:
+    name: pytest (Home Assistant 2024.12)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install Python and test dependencies
+        run: |
+          uv venv --python 3.12
+          uv pip install -r ci/ha-2024.12/requirements.txt
+      - name: Run tests
+        env:
+          PYTHONPATH: ci/ha-2024.12
+        run: .venv/bin/python -m pytest -p compat_plugin

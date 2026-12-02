@@ -1,0 +1,4 @@
+# Test harness built for homeassistant==2024.12.0
+pytest-homeassistant-custom-component==0.13.190
+pyclicky==0.3.0
+pycares<4.9
