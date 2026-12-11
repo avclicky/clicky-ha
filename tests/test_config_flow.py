@@ -192,3 +192,100 @@ async def test_form_duplicate_site_id(hass: HomeAssistant) -> None:
 
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+
+
+NEW_SITEKEY = "fghij67890"
+
+
+@pytest.fixture
+def reauth_entry(hass: HomeAssistant) -> MockConfigEntry:
+    """Add a config entry whose stored sitekey needs replacing."""
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id=TEST_SITE_ID,
+        data={
+            CONF_SITE_ID: TEST_SITE_ID,
+            CONF_SITEKEY: TEST_SITEKEY,
+        },
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_reauth(
+    hass: HomeAssistant, mock_setup_entry: AsyncMock, reauth_entry: MockConfigEntry
+) -> None:
+    """Test that reauthentication stores the new sitekey and reloads the entry."""
+    result = await reauth_entry.start_reauth_flow(hass)
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+    assert result["description_placeholders"]["site_id"] == TEST_SITE_ID
+    assert result["errors"] == {}
+
+    with patch(
+        "custom_components.clicky.config_flow.ClickyClient", autospec=True
+    ) as mock_lib:
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_SITEKEY: NEW_SITEKEY}
+        )
+        await hass.async_block_till_done()
+
+    mock_lib.assert_called_once()
+    assert mock_lib.call_args.kwargs["site_id"] == TEST_SITE_ID
+    assert mock_lib.call_args.kwargs["sitekey"] == NEW_SITEKEY
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert reauth_entry.data == {
+        CONF_SITE_ID: TEST_SITE_ID,
+        CONF_SITEKEY: NEW_SITEKEY,
+    }
+    assert len(mock_setup_entry.mock_calls) == 1
+
+
+@pytest.mark.parametrize(
+    ("side_effect", "expected_error"),
+    [
+        (AuthenticationError(), "invalid_auth"),
+        (ConnectionError(), "cannot_connect"),
+        (InvalidEndpoint(), "cannot_connect"),
+        (ServiceUnavailable(), "cannot_connect"),
+        (ClientError(), "cannot_connect"),
+        (TimeoutError(), "cannot_connect"),
+        (ClickyAPIError("Some API error"), "api_error"),
+    ],
+)
+async def test_reauth_errors(
+    hass: HomeAssistant,
+    mock_setup_entry: AsyncMock,
+    reauth_entry: MockConfigEntry,
+    side_effect: Exception,
+    expected_error: str,
+) -> None:
+    """Test that reauthentication errors are shown and the flow can recover."""
+    result = await reauth_entry.start_reauth_flow(hass)
+
+    with patch(
+        "custom_components.clicky.config_flow.ClickyClient", autospec=True
+    ) as mock_lib:
+        mock_lib.return_value.visitors_online.side_effect = side_effect
+
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_SITEKEY: NEW_SITEKEY}
+        )
+
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "reauth_confirm"
+    assert result["errors"] == {"base": expected_error}
+    assert reauth_entry.data[CONF_SITEKEY] == TEST_SITEKEY
+
+    with patch("custom_components.clicky.config_flow.ClickyClient", autospec=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {CONF_SITEKEY: NEW_SITEKEY}
+        )
+        await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert reauth_entry.data[CONF_SITEKEY] == NEW_SITEKEY

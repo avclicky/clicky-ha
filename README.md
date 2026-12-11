@@ -32,6 +32,8 @@ Copy `custom_components/clicky` into the `custom_components` folder of your Home
 
 Add the integration once for each website you want to track.
 
+If Clicky later rejects the Site Key, for example after you change it, Home Assistant asks you to re-authenticate. Open the notification, or go to **Settings → Devices & services**, and enter the new Site Key. You don't need to remove the integration.
+
 ## Removal
 
 Go to **Settings → Devices & services**, open **Clicky Web Analytics**, and delete the entry for the website. To remove the code too, uninstall it from the Marketplace.

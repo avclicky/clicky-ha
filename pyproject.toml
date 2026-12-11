@@ -1,6 +1,6 @@
 [project]
 name = "clicky-ha"
-version = "0.1.0"
+version = "0.2.0"
 description = "Clicky Web Analytics integration for Home Assistant"
 license = "Apache-2.0"
 license-files = ["LICENSE"]

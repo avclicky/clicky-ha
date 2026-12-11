@@ -8,9 +8,10 @@ from unittest.mock import AsyncMock, Mock, patch
 
 from aiohttp import ClientResponseError
 from freezegun.api import FrozenDateTimeFactory
-from homeassistant.config_entries import ConfigEntryState
+from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
+from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.update_coordinator import UpdateFailed
 from pyclicky import AuthenticationError, ClickyAPIError, ConnectionError
@@ -187,7 +188,11 @@ async def test_scheduled_refresh_failure(
     assert isinstance(coordinator.last_exception.__cause__, cause)
 
     if entry_state is ConfigEntryState.SETUP_ERROR:
-        # An authentication failure stops polling until the entry is reloaded.
+        # An authentication failure stops polling and asks the user for a new
+        # sitekey.
+        flows = list(mock_config_entry.async_get_active_flows(hass, {SOURCE_REAUTH}))
+        assert len(flows) == 1
+        assert flows[0]["step_id"] == "reauth_confirm"
         return
 
     # The sensors recover once the API responds again.
@@ -261,3 +266,38 @@ async def test_http_error_hides_sitekey(
     assert coordinator.last_exception.__suppress_context__
     assert caplog.records
     assert TEST_SITEKEY not in caplog.text
+
+
+async def test_reauth_recovers_entry(
+    hass: HomeAssistant,
+    entity_registry: er.EntityRegistry,
+    freezer: FrozenDateTimeFactory,
+    mock_config_entry: MockConfigEntry,
+    mock_visitors_online: AsyncMock,
+) -> None:
+    """Test that a rejected sitekey can be replaced without re-adding the entry."""
+    hass.config_entries.async_update_entry(mock_config_entry, unique_id=TEST_SITE_ID)
+
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    mock_visitors_online.side_effect = AuthenticationError("Invalid sitekey")
+    freezer.tick(UPDATE_INTERVAL)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert _sensor_states(hass, entity_registry) == {STATE_UNAVAILABLE}
+    [flow] = mock_config_entry.async_get_active_flows(hass, {SOURCE_REAUTH})
+
+    # The new sitekey works.
+    mock_visitors_online.side_effect = None
+    result = await hass.config_entries.flow.async_configure(
+        flow["flow_id"], {CONF_SITEKEY: "new_sitekey"}
+    )
+    await hass.async_block_till_done()
+
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert mock_config_entry.data[CONF_SITEKEY] == "new_sitekey"
+    assert mock_config_entry.state is ConfigEntryState.LOADED
+    assert _sensor_states(hass, entity_registry) == {"5", "120"}
