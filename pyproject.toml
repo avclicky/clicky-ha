@@ -1,6 +1,6 @@
 [project]
 name = "clicky-ha"
-version = "0.2.1"
+version = "0.3.0"
 description = "Clicky Web Analytics integration for Home Assistant"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -12,7 +12,7 @@ test = [
   # uses it. The "bluetooth" extra pins the library versions those mocks were
   # written for; without it, newer releases break test setup.
   "pytest-homeassistant[bluetooth]==2026.11.3",
-  "pyclicky==0.3.1",
+  "pyclicky==0.4.0",
 ]
 
 [tool.pytest.ini_options]

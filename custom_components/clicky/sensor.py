@@ -8,7 +8,7 @@ from homeassistant.components.sensor import (
     SensorEntityDescription,
     SensorStateClass,
 )
-from homeassistant.const import UnitOfTime
+from homeassistant.const import PERCENTAGE, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.device_registry import DeviceEntryType, DeviceInfo
 from homeassistant.helpers.entity_platform import AddEntitiesCallback
@@ -18,18 +18,88 @@ from homeassistant.helpers.update_coordinator import CoordinatorEntity
 from .const import CONF_SITE_ID, DOMAIN
 from .coordinator import ClickyConfigEntry, ClickyCoordinator
 
+# Each key must have an entry in const.REPORT_TYPES (the Clicky report it reads)
+# and a name under entity.sensor.<translation_key> in translations/en.json.
+# The less commonly wanted statistics are created disabled; users enable them
+# from the device page.
 SENSOR_TYPES: tuple[SensorEntityDescription, ...] = (
     SensorEntityDescription(
         key="visitorsOnline",
-        name="Visitors Online",
+        translation_key="visitors_online",
         state_class=SensorStateClass.MEASUREMENT,
     ),
     SensorEntityDescription(
         key="timeTotal",
-        name="Total Time Spent",
+        translation_key="time_total",
         device_class=SensorDeviceClass.DURATION,
         state_class=SensorStateClass.TOTAL_INCREASING,
         native_unit_of_measurement=UnitOfTime.SECONDS,
+    ),
+    SensorEntityDescription(
+        key="visitors",
+        translation_key="visitors",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    SensorEntityDescription(
+        key="visitorsUnique",
+        translation_key="visitors_unique",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="visitorsNew",
+        translation_key="visitors_new",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="actions",
+        translation_key="actions",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+    ),
+    SensorEntityDescription(
+        key="actionsPageviews",
+        translation_key="actions_pageviews",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="actionsDownloads",
+        translation_key="actions_downloads",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="actionsOutbounds",
+        translation_key="actions_outbounds",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="actionsClicks",
+        translation_key="actions_clicks",
+        state_class=SensorStateClass.TOTAL_INCREASING,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="actionsAverage",
+        translation_key="actions_average",
+        state_class=SensorStateClass.MEASUREMENT,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="timeAverage",
+        translation_key="time_average",
+        device_class=SensorDeviceClass.DURATION,
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=UnitOfTime.SECONDS,
+        entity_registry_enabled_default=False,
+    ),
+    SensorEntityDescription(
+        key="bounceRate",
+        translation_key="bounce_rate",
+        state_class=SensorStateClass.MEASUREMENT,
+        native_unit_of_measurement=PERCENTAGE,
     ),
 )
 

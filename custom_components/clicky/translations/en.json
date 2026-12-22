@@ -34,6 +34,49 @@
             }
         }
     },
+    "entity": {
+        "sensor": {
+            "visitors_online": {
+                "name": "Visitors Online"
+            },
+            "time_total": {
+                "name": "Total Time Spent"
+            },
+            "visitors": {
+                "name": "Visitors Today"
+            },
+            "visitors_unique": {
+                "name": "Unique Visitors Today"
+            },
+            "visitors_new": {
+                "name": "New Visitors Today"
+            },
+            "actions": {
+                "name": "Actions Today"
+            },
+            "actions_pageviews": {
+                "name": "Page Views Today"
+            },
+            "actions_downloads": {
+                "name": "Downloads Today"
+            },
+            "actions_outbounds": {
+                "name": "Outbound Links Today"
+            },
+            "actions_clicks": {
+                "name": "Clicks Today"
+            },
+            "actions_average": {
+                "name": "Average Actions per Visitor"
+            },
+            "time_average": {
+                "name": "Average Time per Visitor"
+            },
+            "bounce_rate": {
+                "name": "Bounce Rate"
+            }
+        }
+    },
     "exceptions": {
         "api_error": {
             "message": "The Clicky API returned an error"

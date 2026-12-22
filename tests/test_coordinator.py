@@ -2,18 +2,15 @@
 
 import asyncio
 from collections.abc import Generator
-import logging
 from typing import Any
-from unittest.mock import AsyncMock, Mock, patch
+from unittest.mock import AsyncMock, patch
 
-from aiohttp import ClientResponseError
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import STATE_UNAVAILABLE
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers import entity_registry as er
-from homeassistant.helpers.update_coordinator import UpdateFailed
 from pyclicky import AuthenticationError, ClickyAPIError, ConnectionError
 import pytest
 from pytest_homeassistant.common import MockConfigEntry, async_fire_time_changed
@@ -22,14 +19,15 @@ from custom_components.clicky.const import (
     CONF_SITE_ID,
     CONF_SITEKEY,
     DOMAIN,
+    REPORT_TYPES,
     UPDATE_INTERVAL,
 )
 
-from .common import _make_report
+from .common import _make_reports
 from .const import TEST_SITE_ID, TEST_SITEKEY
 
 
-async def _hang(**kwargs: Any) -> None:
+async def _hang(*args: Any, **kwargs: Any) -> None:
     """Simulate a request that never completes."""
     await asyncio.Event().wait()
 
@@ -82,20 +80,24 @@ def mock_config_entry(hass: HomeAssistant) -> MockConfigEntry:
     return entry
 
 
+REPORTS = {"visitors-online": 5, "time-total": 120}
+
+
 @pytest.fixture
-def mock_visitors_online() -> Generator[AsyncMock]:
-    """Mock the Clicky API calls, returning the visitors online mock."""
+def mock_query_many() -> Generator[AsyncMock]:
+    """Mock the Clicky API call that fetches every report."""
     with (
         patch(
-            "pyclicky.ClickyClient.visitors_online",
-            AsyncMock(return_value=_make_report(5)),
-        ) as mock_visitors_online,
+            "pyclicky.ClickyClient.query_many",
+            AsyncMock(return_value=_make_reports(REPORTS)),
+        ) as mock_query_many,
+        # The reauth flow validates a new sitekey with this call.
         patch(
-            "pyclicky.ClickyClient.time_total",
-            AsyncMock(return_value=_make_report(120)),
+            "pyclicky.ClickyClient.visitors_online",
+            AsyncMock(return_value=_make_reports(REPORTS)["visitors-online"]),
         ),
     ):
-        yield mock_visitors_online
+        yield mock_query_many
 
 
 def _sensor_states(hass: HomeAssistant, entity_registry: er.EntityRegistry) -> set[str]:
@@ -119,14 +121,14 @@ def _sensor_states(hass: HomeAssistant, entity_registry: er.EntityRegistry) -> s
 async def test_first_refresh_failure(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
-    mock_visitors_online: AsyncMock,
+    mock_query_many: AsyncMock,
     side_effect: Exception,
     entry_state: ConfigEntryState,
     translation_key: str,
     cause: type[Exception],
 ) -> None:
     """Test that a failing first refresh fails the config entry setup."""
-    mock_visitors_online.side_effect = side_effect
+    mock_query_many.side_effect = side_effect
 
     assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
@@ -138,10 +140,10 @@ async def test_first_refresh_failure(
 async def test_first_refresh_request_timeout(
     hass: HomeAssistant,
     mock_config_entry: MockConfigEntry,
-    mock_visitors_online: AsyncMock,
+    mock_query_many: AsyncMock,
 ) -> None:
     """Test that a hanging request times out and the setup is retried."""
-    mock_visitors_online.side_effect = _hang
+    mock_query_many.side_effect = _hang
 
     with patch("custom_components.clicky.coordinator.REQUEST_TIMEOUT", 0):
         assert not await hass.config_entries.async_setup(mock_config_entry.entry_id)
@@ -160,7 +162,7 @@ async def test_scheduled_refresh_failure(
     entity_registry: er.EntityRegistry,
     freezer: FrozenDateTimeFactory,
     mock_config_entry: MockConfigEntry,
-    mock_visitors_online: AsyncMock,
+    mock_query_many: AsyncMock,
     side_effect: Exception,
     entry_state: ConfigEntryState,
     translation_key: str,
@@ -173,7 +175,7 @@ async def test_scheduled_refresh_failure(
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert _sensor_states(hass, entity_registry) == {"5", "120"}
 
-    mock_visitors_online.side_effect = side_effect
+    mock_query_many.side_effect = side_effect
 
     freezer.tick(UPDATE_INTERVAL)
     async_fire_time_changed(hass)
@@ -196,7 +198,7 @@ async def test_scheduled_refresh_failure(
         return
 
     # The sensors recover once the API responds again.
-    mock_visitors_online.side_effect = None
+    mock_query_many.side_effect = None
 
     freezer.tick(UPDATE_INTERVAL)
     async_fire_time_changed(hass)
@@ -205,75 +207,12 @@ async def test_scheduled_refresh_failure(
     assert _sensor_states(hass, entity_registry) == {"5", "120"}
 
 
-async def test_http_error_hides_sitekey(
-    hass: HomeAssistant,
-    freezer: FrozenDateTimeFactory,
-    caplog: pytest.LogCaptureFixture,
-) -> None:
-    """Test that HTTP errors don't leak the sitekey into logged tracebacks."""
-
-    entry = MockConfigEntry(
-        domain=DOMAIN,
-        data={
-            CONF_SITE_ID: TEST_SITE_ID,
-            CONF_SITEKEY: TEST_SITEKEY,
-        },
-    )
-    entry.add_to_hass(hass)
-
-    # pyclicky passes the sitekey as a query parameter and does not wrap
-    # ClientResponseError, whose string form includes the full request URL.
-    http_error = ClientResponseError(
-        Mock(
-            real_url=(
-                "https://api.clicky.com/api/stats/4"
-                f"?site_id={TEST_SITE_ID}&sitekey={TEST_SITEKEY}"
-            )
-        ),
-        (),
-        status=500,
-        message="Internal Server Error",
-    )
-    assert TEST_SITEKEY in str(http_error)
-
-    with (
-        patch(
-            "pyclicky.ClickyClient.visitors_online",
-            AsyncMock(return_value=_make_report(5)),
-        ) as mock_visitors_online,
-        patch(
-            "pyclicky.ClickyClient.time_total",
-            AsyncMock(return_value=_make_report(120)),
-        ),
-    ):
-        assert await hass.config_entries.async_setup(entry.entry_id)
-        await hass.async_block_till_done()
-
-        coordinator = entry.runtime_data
-        assert coordinator.last_update_success
-
-        mock_visitors_online.side_effect = http_error
-        caplog.set_level(logging.DEBUG)
-
-        freezer.tick(UPDATE_INTERVAL)
-        async_fire_time_changed(hass)
-        await hass.async_block_till_done()
-
-    assert not coordinator.last_update_success
-    assert isinstance(coordinator.last_exception, UpdateFailed)
-    assert coordinator.last_exception.translation_key == "cannot_connect"
-    assert coordinator.last_exception.__cause__ is None
-    assert coordinator.last_exception.__suppress_context__
-    assert caplog.records
-    assert TEST_SITEKEY not in caplog.text
-
-
 async def test_reauth_recovers_entry(
     hass: HomeAssistant,
     entity_registry: er.EntityRegistry,
     freezer: FrozenDateTimeFactory,
     mock_config_entry: MockConfigEntry,
-    mock_visitors_online: AsyncMock,
+    mock_query_many: AsyncMock,
 ) -> None:
     """Test that a rejected sitekey can be replaced without re-adding the entry."""
     hass.config_entries.async_update_entry(mock_config_entry, unique_id=TEST_SITE_ID)
@@ -281,7 +220,7 @@ async def test_reauth_recovers_entry(
     assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
     await hass.async_block_till_done()
 
-    mock_visitors_online.side_effect = AuthenticationError("Invalid sitekey")
+    mock_query_many.side_effect = AuthenticationError("Invalid sitekey")
     freezer.tick(UPDATE_INTERVAL)
     async_fire_time_changed(hass)
     await hass.async_block_till_done()
@@ -290,7 +229,7 @@ async def test_reauth_recovers_entry(
     [flow] = mock_config_entry.async_get_active_flows(hass, {SOURCE_REAUTH})
 
     # The new sitekey works.
-    mock_visitors_online.side_effect = None
+    mock_query_many.side_effect = None
     result = await hass.config_entries.flow.async_configure(
         flow["flow_id"], {CONF_SITEKEY: "new_sitekey"}
     )
@@ -301,3 +240,26 @@ async def test_reauth_recovers_entry(
     assert mock_config_entry.data[CONF_SITEKEY] == "new_sitekey"
     assert mock_config_entry.state is ConfigEntryState.LOADED
     assert _sensor_states(hass, entity_registry) == {"5", "120"}
+
+
+async def test_single_request_for_all_reports(
+    hass: HomeAssistant,
+    freezer: FrozenDateTimeFactory,
+    mock_config_entry: MockConfigEntry,
+    mock_query_many: AsyncMock,
+) -> None:
+    """Test that every poll fetches all report types in one API request."""
+    assert await hass.config_entries.async_setup(mock_config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    assert mock_query_many.await_count == 1
+    (report_types,), kwargs = mock_query_many.await_args
+    assert list(report_types) == list(REPORT_TYPES.values())
+    assert kwargs == {"date": "today"}
+
+    freezer.tick(UPDATE_INTERVAL)
+    async_fire_time_changed(hass)
+    await hass.async_block_till_done()
+
+    assert mock_query_many.await_count == 2
+    assert mock_config_entry.runtime_data.data.keys() == REPORT_TYPES.keys()

@@ -1,11 +1,26 @@
 # Clicky Web Analytics for Home Assistant
 
-A Home Assistant integration for [Clicky Web Analytics](https://clicky.com/). It polls the Clicky API every minute and adds a service device per website with two sensors:
+A Home Assistant integration for [Clicky Web Analytics](https://clicky.com/). It polls the Clicky API every minute and adds a service device per website with these sensors:
 
-| Sensor | Description |
-| --- | --- |
-| Visitors Online | Number of visitors currently on the site |
-| Total Time Spent | Total time visitors have spent on the site today (seconds) |
+| Sensor | Description | Enabled by default |
+| --- | --- | --- |
+| Visitors Online | Number of visitors currently on the site | Yes |
+| Total Time Spent | Total time visitors have spent on the site today (seconds) | Yes |
+| Visitors Today | Number of visitors today | Yes |
+| Actions Today | Page views, downloads, and outbound links today | Yes |
+| Bounce Rate | Percentage of today's visitors who viewed only one page | Yes |
+| Unique Visitors Today | Number of unique visitors today | No |
+| New Visitors Today | Number of first-time visitors today | No |
+| Page Views Today | Number of page views today | No |
+| Downloads Today | Number of downloads today | No |
+| Outbound Links Today | Number of outbound link clicks today | No |
+| Clicks Today | Number of clicks (JavaScript events) today | No |
+| Average Actions per Visitor | Average number of actions per visitor today | No |
+| Average Time per Visitor | Average time on site per visitor today (seconds) | No |
+
+To turn on a sensor that is not enabled by default, go to **Settings → Devices & services → Clicky Web Analytics**, open the device for your website, select the sensor under the disabled entities, and enable it.
+
+"Today" follows the time zone set for the site in Clicky. Clicky caches API results for 1 minute on premium accounts and 15 minutes on free accounts, so on a free account the values change at most every 15 minutes.
 
 ## Installation
 

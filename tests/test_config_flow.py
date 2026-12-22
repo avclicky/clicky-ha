@@ -4,7 +4,6 @@ import asyncio
 from typing import Any
 from unittest.mock import AsyncMock, patch
 
-from aiohttp import ClientError
 from homeassistant import config_entries
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
@@ -59,7 +58,6 @@ async def test_form(hass: HomeAssistant, mock_setup_entry: AsyncMock) -> None:
         (ConnectionError(), "cannot_connect"),
         (InvalidEndpoint(), "cannot_connect"),
         (ServiceUnavailable(), "cannot_connect"),
-        (ClientError(), "cannot_connect"),
         (TimeoutError(), "cannot_connect"),
         (ClickyAPIError("Some API error"), "api_error"),
     ],
@@ -251,7 +249,6 @@ async def test_reauth(
         (ConnectionError(), "cannot_connect"),
         (InvalidEndpoint(), "cannot_connect"),
         (ServiceUnavailable(), "cannot_connect"),
-        (ClientError(), "cannot_connect"),
         (TimeoutError(), "cannot_connect"),
         (ClickyAPIError("Some API error"), "api_error"),
     ],

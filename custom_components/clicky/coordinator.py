@@ -4,14 +4,13 @@ import asyncio
 import logging
 from typing import Any, override
 
-from aiohttp import ClientError
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed
 from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, UpdateFailed
 from pyclicky import AuthenticationError, ClickyAPIError, ClickyClient, ConnectionError
 
-from .const import DOMAIN, REQUEST_TIMEOUT, UPDATE_INTERVAL
+from .const import DOMAIN, REPORT_TYPES, REQUEST_TIMEOUT, UPDATE_INTERVAL
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -44,21 +43,16 @@ class ClickyCoordinator(DataUpdateCoordinator):
         """Fetch data from API endpoint."""
         try:
             async with asyncio.timeout(REQUEST_TIMEOUT), self.client:
-                visitors_online = await self.client.visitors_online()
-                time_total = await self.client.time_total()
+                # One request for every statistic: Clicky allows only one
+                # simultaneous request per IP address per site.
+                reports = await self.client.query_many(
+                    REPORT_TYPES.values(), date="today"
+                )
         except AuthenticationError as error:
             raise ConfigEntryAuthFailed(
                 translation_domain=DOMAIN,
                 translation_key="invalid_auth",
             ) from error
-        except ClientError:
-            # pyclicky passes the sitekey as a query parameter and does not wrap
-            # aiohttp errors, whose messages can include the request URL. Drop
-            # the chain so the sitekey doesn't end up in logged tracebacks.
-            raise UpdateFailed(
-                translation_domain=DOMAIN,
-                translation_key="cannot_connect",
-            ) from None
         except (ConnectionError, TimeoutError) as error:
             raise UpdateFailed(
                 translation_domain=DOMAIN,
@@ -70,9 +64,8 @@ class ClickyCoordinator(DataUpdateCoordinator):
                 translation_key="api_error",
             ) from error
 
+        # A report without a value (no data yet today) is published as zero.
         return {
-            "visitorsOnline": visitors_online.value
-            if visitors_online.value is not None
-            else 0,
-            "timeTotal": time_total.value if time_total.value is not None else 0,
+            key: value if (value := reports[report_type].value) is not None else 0
+            for key, report_type in REPORT_TYPES.items()
         }

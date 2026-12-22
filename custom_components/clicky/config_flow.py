@@ -4,7 +4,6 @@ import asyncio
 from collections.abc import Mapping
 from typing import Any, override
 
-from aiohttp import ClientError
 from homeassistant.config_entries import ConfigFlow, ConfigFlowResult
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 from homeassistant.helpers.selector import (
@@ -63,7 +62,6 @@ class ClickyConfigFlow(ConfigFlow, domain=DOMAIN):
             ConnectionError,
             InvalidEndpoint,
             ServiceUnavailable,
-            ClientError,
             TimeoutError,
         ):
             return {"base": "cannot_connect"}
