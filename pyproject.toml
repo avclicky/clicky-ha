@@ -1,6 +1,6 @@
 [project]
 name = "clicky-ha"
-version = "0.2.0"
+version = "0.2.1"
 description = "Clicky Web Analytics integration for Home Assistant"
 license = "Apache-2.0"
 license-files = ["LICENSE"]
@@ -9,7 +9,7 @@ requires-python = ">=3.14.2"
 [dependency-groups]
 test = [
   "pytest-homeassistant==2026.11.3",
-  "pyclicky==0.3.0",
+  "pyclicky==0.3.1",
 ]
 
 [tool.pytest.ini_options]
@@ -24,6 +24,7 @@ ha_test_config_dir = "."
 
 [tool.ruff]
 target-version = "py314"
+extend-exclude = [".venv-*"]
 
 [tool.ruff.lint.isort]
 force-sort-within-sections = true
